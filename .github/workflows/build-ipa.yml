@@ -1,0 +1,56 @@
+name: Build PureNotes IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Unzip PureNotes Project
+        run: |
+          ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          echo "Unzipping: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -d src
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        working-directory: src
+        run: xcodegen generate
+
+      - name: Build Unsigned Release App
+        working-directory: src
+        run: |
+          xcodebuild \
+            -project PureNotes.xcodeproj \
+            -scheme PureNotes \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package Unsigned IPA
+        working-directory: src
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/PureNotes.app Payload/
+          zip -qry ../PureNotes.ipa Payload
+          ls -lh ../PureNotes.ipa
+
+      - name: Upload PureNotes.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PureNotes-iPad-IPA
+          path: PureNotes.ipa
+          retention-days: 30
